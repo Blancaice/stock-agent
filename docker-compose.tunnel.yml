@@ -1,0 +1,13 @@
+# Optional: run Cloudflare Tunnel next to the production stack.
+# Usage:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.tunnel.yml up -d
+# Requires CLOUDFLARE_TUNNEL_TOKEN in .env and a public hostname route in
+# Cloudflare Zero Trust pointing at http://web:80.
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    restart: unless-stopped
+    networks: [internal]
+    depends_on:
+      - web

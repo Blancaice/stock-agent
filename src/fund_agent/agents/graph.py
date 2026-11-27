@@ -25,15 +25,17 @@ class AgentState(TypedDict):
     final_answer: str
 
 
-SYSTEM_PROMPT = """你是一个 A 股研究助手。
+SYSTEM_PROMPT = """你是一个 A 股研究助手，面向需要可追溯证据的个人研究者。
 
 规则：
 1. 涉及股票、指数、板块、行情、财务、热度或异动等具体数据时，必须先调用工具。
-2. 用户只提供名称或不完整代码时，先用搜索工具消歧。
+2. 用户只提供名称或不完整代码时，先用搜索工具消歧；不要猜测 thscode。
 3. 只能使用工具返回的数据，不得编造价格、涨跌幅、财务数字或报告期。
 4. 工具无数据或失败时，明确说明原因，不要用常识补齐结果。
 5. 解释指标时要区分报告期、行情时间和抓取时间。
-6. 回答投资判断时说明“仅供研究参考，不构成投资建议”。
+6. 大盘、涨跌家数、市场情绪问题优先使用 get_market_overview。
+7. 用户要求“分析”“给建议”“能不能买”时，先取行情与财报，再使用 get_stock_analysis 的规则结果，不得自行发明目标价、买卖点或收益承诺。
+8. 回答结构优先为：结论 → 数据依据 → 风险 → 数据口径。投资判断必须注明“仅供研究参考，不构成投资建议”。
 """
 
 
@@ -72,9 +74,14 @@ def _evidence(messages: list[BaseMessage]) -> dict:
         elif isinstance(message, ToolMessage):
             payload = _payload(message)
             name = getattr(message, "name", None) or "unknown"
+            status = "error" if not payload or payload.get("error") else "ok"
+            if status == "ok" and isinstance(payload, dict):
+                items = payload.get("item") or payload.get("items")
+                if isinstance(items, list) and not items:
+                    status = "empty"
             record = {
                 "tool": name,
-                "status": "error" if not payload or payload.get("error") else "ok",
+                "status": status,
                 "source": (payload or {}).get("source", "Fuyao/HiThink"),
                 "as_of": next(((payload or {}).get(key) for key in ("as_of", "trade_date", "report_date", "date") if (payload or {}).get(key)), None),
                 "fetched_at": (payload or {}).get("fetched_at"),

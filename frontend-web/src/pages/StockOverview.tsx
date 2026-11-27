@@ -1,17 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, BarChart3, FileText, RefreshCw, Search, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowRight, RefreshCw, Search, ShieldAlert, Sparkles } from "lucide-react";
 import { api, unwrapItems, type JsonMap } from "../api";
-import { Empty, ErrorState, Loading, Metric, Panel, buildDateWindow, dateText, fmt, moneyYi, pct, tone } from "../components";
+import {
+  Badge,
+  Delta,
+  Empty,
+  ErrorState,
+  Loading,
+  Metric,
+  Panel,
+  Segmented,
+  SourceLine,
+  buildDateWindow,
+  fmt,
+  moneyYi,
+  pct,
+  tone,
+} from "../components";
+import { navigate } from "../router";
 
-type SymbolItem = {
-  thscode: string;
-  ticker?: string;
-  name?: string;
-  exchange?: string;
-  asset_type?: string;
-};
-
+type SymbolItem = { thscode: string; ticker?: string; name?: string; exchange?: string; asset_type?: string };
 type KLine = {
   date_ms: number;
   open_price: number;
@@ -24,14 +33,13 @@ type KLine = {
   ma60?: number | null;
   ma120?: number | null;
 };
-
 type FinanceRow = {
   period_end_ms: number;
   report_date_ms?: number;
   fiscal_year?: number;
   fiscal_period?: string;
-  currency?: string;
   operating_income?: number | null;
+  operating_costs?: number | null;
   net_profit?: number | null;
   parent_holder_net_profit?: number | null;
   basic_eps?: number | null;
@@ -40,10 +48,9 @@ type FinanceRow = {
   total_debt?: number | null;
   holder_equity_total?: number | null;
   act_cash_flow_net?: number | null;
-  pay_fixed_assets_etc_cash?: number | null;
 };
 
-const DEFAULT_QUERY = "同花顺";
+const DEFAULT_QUERY = "贵州茅台";
 const RANGE_DAYS = 380;
 const MIN_VISIBLE = 35;
 
@@ -91,152 +98,53 @@ function avgTurnover(rows: KLine[]) {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function ratio(numerator: any, denominator: any) {
-  const n = Number(numerator);
-  const d = Number(denominator);
-  if (!Number.isFinite(n) || !Number.isFinite(d) || d === 0) return null;
-  return (n / d) * 100;
-}
-
-function pickNumber(row: any, key: string) {
-  const value = Number(row?.[key]);
-  return Number.isFinite(value) ? value : null;
-}
-
-function mergeFinancials(incomeRows: any[], balanceRows: any[], cashRows: any[]): FinanceRow[] {
-  const map = new Map<number, FinanceRow>();
-  const ensure = (row: any) => {
-    const key = Number(row.period_end_ms);
-    if (!Number.isFinite(key)) return null;
-    if (!map.has(key)) {
-      map.set(key, {
-        period_end_ms: key,
-        report_date_ms: Number(row.report_date_ms) || undefined,
-        fiscal_year: row.fiscal_year,
-        fiscal_period: row.fiscal_period,
-        currency: row.currency,
-      });
-    }
-    return map.get(key)!;
-  };
-  incomeRows.forEach((row) => {
-    const target = ensure(row);
-    if (!target) return;
-    target.operating_income = pickNumber(row, "operating_income");
-    target.net_profit = pickNumber(row, "net_profit");
-    target.parent_holder_net_profit = pickNumber(row, "parent_holder_net_profit");
-    target.basic_eps = pickNumber(row, "basic_eps");
-  });
-  balanceRows.forEach((row) => {
-    const target = ensure(row);
-    if (!target) return;
-    target.assets_total = pickNumber(row, "assets_total");
-    target.cash = pickNumber(row, "cash");
-    target.total_debt = pickNumber(row, "total_debt");
-    target.holder_equity_total = pickNumber(row, "holder_equity_total");
-  });
-  cashRows.forEach((row) => {
-    const target = ensure(row);
-    if (!target) return;
-    target.act_cash_flow_net = pickNumber(row, "act_cash_flow_net");
-    target.pay_fixed_assets_etc_cash = pickNumber(row, "pay_fixed_assets_etc_cash");
-  });
-  return Array.from(map.values()).sort((a, b) => a.period_end_ms - b.period_end_ms);
+function annualVolatility(rows: KLine[]) {
+  const segment = rows.slice(-21);
+  if (segment.length < 5) return null;
+  const returns: number[] = [];
+  for (let index = 1; index < segment.length; index += 1) {
+    const previous = segment[index - 1].close_price;
+    if (previous) returns.push((segment[index].close_price - previous) / previous);
+  }
+  const mean = returns.reduce((sum, value) => sum + value, 0) / returns.length;
+  const variance = returns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / returns.length;
+  return Math.sqrt(variance) * Math.sqrt(252) * 100;
 }
 
 function periodLabel(row: FinanceRow) {
-  return row.fiscal_year && row.fiscal_period ? `${row.fiscal_year}${row.fiscal_period}` : dateText(row.period_end_ms);
+  return row.fiscal_year && row.fiscal_period ? `${row.fiscal_year}${row.fiscal_period}` : fmt.date(row.period_end_ms);
 }
 
 function FinancialBars({ rows, metric }: { rows: FinanceRow[]; metric: keyof FinanceRow }) {
-  const values = rows.map((row) => Number(row[metric])).filter(Number.isFinite);
-  const max = Math.max(...values.map((value) => Math.abs(value)), 1);
-  return <div className="finance-bars" role="img" aria-label="季度财务序列">
-    {rows.map((row) => {
-      const value = Number(row[metric]);
-      const height = Number.isFinite(value) ? Math.max(4, Math.abs(value) / max * 100) : 0;
-      return <button key={row.period_end_ms} title={`${periodLabel(row)} ${moneyYi(value)}`} className={value >= 0 ? "positive" : "negative"}>
-        <i style={{ height: `${height}%` }} /><span>{row.fiscal_period || "-"}</span>
-      </button>;
-    })}
-  </div>;
-}
-
-function FinancialHealth({ selected }: { selected: SymbolItem }) {
-  const [metric, setMetric] = useState<keyof FinanceRow>("operating_income");
-  const incomeQuery = useQuery({
-    queryKey: ["stock-income", selected.thscode],
-    queryFn: () => api.post<JsonMap>("/market/a-share/financials", { thscode: selected.thscode, statement: "income", period: "quarterly", limit: 8 }, 45_000),
+  // 财报为年内累计口径；同一财年内做差分，得到可比较的单季值。
+  // 首个 Q1 之前缺少同财年上期累计值，无法差分，因此不进入图表。
+  const firstQuarter = rows.findIndex((row) => row.fiscal_period === "Q1");
+  const seriesRows = firstQuarter > 0 ? rows.slice(firstQuarter) : rows;
+  const single = seriesRows.map((row, index) => {
+    const value = Number(row[metric]);
+    const previous = seriesRows[index - 1];
+    const previousValue = previous ? Number(previous[metric]) : NaN;
+    if (previous && previous.fiscal_year === row.fiscal_year && row.fiscal_period !== "Q1" && Number.isFinite(value) && Number.isFinite(previousValue)) {
+      return value - previousValue;
+    }
+    return value;
   });
-  const balanceQuery = useQuery({
-    queryKey: ["stock-balance", selected.thscode],
-    queryFn: () => api.post<JsonMap>("/market/a-share/financials", { thscode: selected.thscode, statement: "balance", period: "quarterly", limit: 8 }, 45_000),
-  });
-  const cashQuery = useQuery({
-    queryKey: ["stock-cash", selected.thscode],
-    queryFn: () => api.post<JsonMap>("/market/a-share/financials", { thscode: selected.thscode, statement: "cashflow", period: "quarterly", limit: 8 }, 45_000),
-  });
-  const rows = useMemo(() => mergeFinancials(unwrapItems(incomeQuery.data), unwrapItems(balanceQuery.data), unwrapItems(cashQuery.data)), [incomeQuery.data, balanceQuery.data, cashQuery.data]);
-  const latest = rows[rows.length - 1];
-  const previousYear = rows.find((row) => row.fiscal_period === latest?.fiscal_period && row.fiscal_year === Number(latest?.fiscal_year) - 1);
-  const loading = incomeQuery.isLoading || balanceQuery.isLoading || cashQuery.isLoading;
-  const error = incomeQuery.error || balanceQuery.error || cashQuery.error;
-  if (error) return <ErrorState error={error} />;
-  if (loading) return <Loading label="正在读取最近 8 期季度财报" />;
-  if (!latest) return <Panel><Empty>财报接口暂无可展示数据</Empty></Panel>;
-
-  const incomeYoy = pct(previousYear?.operating_income ?? undefined, latest.operating_income ?? undefined);
-  const profitYoy = pct(previousYear?.net_profit ?? undefined, latest.net_profit ?? undefined);
-  const cashConversion = ratio(latest.act_cash_flow_net, latest.net_profit);
-  const debtAssets = ratio(latest.total_debt, latest.assets_total);
-  const fieldCount = [
-    latest.operating_income,
-    latest.net_profit,
-    latest.act_cash_flow_net,
-    latest.assets_total,
-    latest.cash,
-    latest.total_debt,
-  ].filter((value) => value != null).length;
-
-  return <>
-    <div className="metric-grid stock-metrics">
-      <Metric label="营业收入同比" value={fmt.percent(incomeYoy)} detail={moneyYi(latest.operating_income)} tone={tone(incomeYoy)} />
-      <Metric label="净利润同比" value={fmt.percent(profitYoy)} detail={moneyYi(latest.net_profit)} tone={tone(profitYoy)} />
-      <Metric label="经营现金转化" value={fmt.percent(cashConversion)} detail={moneyYi(latest.act_cash_flow_net)} tone={tone(cashConversion)} />
-      <Metric label="有息负债/资产" value={fmt.percent(debtAssets)} detail={`字段完整度 ${fieldCount}/6`} />
+  const max = Math.max(...single.filter(Number.isFinite).map((value) => Math.abs(value)), 1);
+  return (
+    <div className="finance-bars" role="img" aria-label="单季财务序列">
+      {seriesRows.map((row, index) => {
+        const value = single[index];
+        const height = Number.isFinite(value) ? Math.max(3, (Math.abs(value) / max) * 100) : 0;
+        return (
+          <div key={row.period_end_ms} className="bar-col" title={`${periodLabel(row)} 单季 ${moneyYi(value)}`}>
+            <span className="bar-value">{Number.isFinite(value) ? fmt.compact(value) : "—"}</span>
+            <i className={value >= 0 ? "positive" : "negative"} style={{ height: `${height}%` }} />
+            <small>{row.fiscal_period || "—"}</small>
+          </div>
+        );
+      })}
     </div>
-    <Panel title="季度财务序列" action={<div className="chart-toolbar compact-toolbar">
-      <button className={metric === "operating_income" ? "active" : ""} onClick={() => setMetric("operating_income")}>收入</button>
-      <button className={metric === "net_profit" ? "active" : ""} onClick={() => setMetric("net_profit")}>利润</button>
-      <button className={metric === "act_cash_flow_net" ? "active" : ""} onClick={() => setMetric("act_cash_flow_net")}>现金流</button>
-    </div>}>
-      <FinancialBars rows={rows} metric={metric} />
-      <div className="finance-brief">
-        <div><span>最新报告期</span><strong>{periodLabel(latest)}</strong><small>披露日 {latest.report_date_ms ? dateText(latest.report_date_ms) : "-"}</small></div>
-        <p>财务体检只使用三张报表已返回字段，按 `period_end_ms` 对齐；缺失字段保持空值，不补零，不生成估值、行业均值或买卖评分。</p>
-      </div>
-    </Panel>
-  </>;
-}
-
-const inspirationCards = [
-  { title: "单股财务体检", status: "已接入", detail: "三张季度报表按报告期对齐，展示增长、现金流和杠杆证据。", icon: FileText },
-  { title: "自选股当日异动监控", status: "已接入", detail: "独立自选异动页已支持批量快照、today-only 异动原因、排序和筛选。", icon: Activity },
-  { title: "概念板块联动", status: "可接后续页", detail: "已有指数目录、成分和快照接口，可继续补指数历史端点与成分联动。", icon: BarChart3 },
-  { title: "热度与龙虎榜观察", status: "后续模块", detail: "适合做短线情绪工作台，必须标明 today-only、榜单口径和非投资建议。", icon: ZoomIn },
-];
-
-function InspirationRoadmap() {
-  return <div className="inspiration-grid">
-    {inspirationCards.map((card) => {
-      const Icon = card.icon;
-      return <Panel key={card.title} className="inspiration-card">
-        <div className="inspiration-head"><Icon size={18} /><span>{card.status}</span></div>
-        <h2>{card.title}</h2>
-        <p>{card.detail}</p>
-      </Panel>;
-    })}
-  </div>;
+  );
 }
 
 function StockChart({ rows }: { rows: KLine[] }) {
@@ -251,12 +159,13 @@ function StockChart({ rows }: { rows: KLine[] }) {
   }, [rows.length]);
 
   const visible = rows.slice(view.start, view.end);
-  const hover = hoverIndex == null ? visible[visible.length - 1] : rows[hoverIndex];
+  const hover = hoverIndex == null ? null : rows[hoverIndex];
+  const hoverX = hoverIndex == null ? 0 : ((hoverIndex - view.start + 0.5) / Math.max(1, visible.length)) * 100;
 
   function updateView(next: { start: number; end: number }) {
     const width = next.end - next.start;
     const clampedWidth = Math.max(MIN_VISIBLE, Math.min(rows.length, width));
-    let start = Math.max(0, Math.min(rows.length - clampedWidth, next.start));
+    const start = Math.max(0, Math.min(rows.length - clampedWidth, next.start));
     setView({ start, end: start + clampedWidth });
   }
 
@@ -282,26 +191,25 @@ function StockChart({ rows }: { rows: KLine[] }) {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, rect.width, rect.height);
 
-    const priceTop = 18;
-    const priceHeight = Math.round(rect.height * 0.72);
-    const volTop = priceTop + priceHeight + 18;
-    const volHeight = rect.height - volTop - 22;
-    const left = 46;
-    const right = rect.width - 16;
+    const priceTop = 14;
+    const priceHeight = Math.round(rect.height * 0.7);
+    const volTop = priceTop + priceHeight + 20;
+    const volHeight = rect.height - volTop - 20;
+    const left = 8;
+    const right = rect.width - 56;
     const chartWidth = right - left;
-    const prices = visible.flatMap((row) => [row.high_price, row.low_price, row.ma20, row.ma60, row.ma120].filter((v): v is number => Number.isFinite(Number(v))));
+    const prices = visible.flatMap((row) => [row.high_price, row.low_price, row.ma20, row.ma60, row.ma120].filter((value): value is number => Number.isFinite(Number(value))));
     const maxPrice = Math.max(...prices);
     const minPrice = Math.min(...prices);
     const pad = Math.max((maxPrice - minPrice) * 0.08, 0.01);
     const y = (value: number) => priceTop + ((maxPrice + pad - value) / (maxPrice - minPrice + pad * 2)) * priceHeight;
     const x = (index: number) => left + (index + 0.5) * (chartWidth / visible.length);
-    const bar = Math.max(3, Math.min(14, chartWidth / visible.length * 0.58));
+    const bar = Math.max(2, Math.min(11, (chartWidth / visible.length) * 0.6));
     const maxVol = Math.max(...visible.map((row) => Number(row.volume) || 0), 1);
 
-    ctx.strokeStyle = "#e2e7e4";
+    ctx.strokeStyle = "#e7e7df";
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#7a8781";
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = '11px "Bahnschrift", "SF Mono", monospace';
     for (let i = 0; i <= 4; i += 1) {
       const gy = priceTop + (priceHeight / 4) * i;
       ctx.beginPath();
@@ -309,14 +217,16 @@ function StockChart({ rows }: { rows: KLine[] }) {
       ctx.lineTo(right, gy);
       ctx.stroke();
       const label = maxPrice + pad - ((maxPrice - minPrice + pad * 2) / 4) * i;
-      ctx.fillText(label.toFixed(2), 6, gy + 3);
+      ctx.fillStyle = "#8a8f92";
+      ctx.fillText(label.toFixed(2), right + 8, gy + 4);
     }
 
     visible.forEach((row, index) => {
       const cx = x(index);
       const up = row.close_price >= row.open_price;
-      ctx.strokeStyle = up ? "#c4473a" : "#13795b";
-      ctx.fillStyle = up ? "#c4473a" : "#13795b";
+      const color = up ? "#c8322b" : "#0e7a57";
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(cx, y(row.high_price));
       ctx.lineTo(cx, y(row.low_price));
@@ -325,20 +235,17 @@ function StockChart({ rows }: { rows: KLine[] }) {
       const closeY = y(row.close_price);
       const top = Math.min(openY, closeY);
       const height = Math.max(1, Math.abs(closeY - openY));
-      if (up) {
-        ctx.fillRect(cx - bar / 2, top, bar, height);
-      } else {
-        ctx.strokeRect(cx - bar / 2, top, bar, height);
-      }
+      if (up) ctx.fillRect(cx - bar / 2, top, bar, height);
+      else ctx.strokeRect(cx - bar / 2, top, bar, height);
       const vh = ((Number(row.volume) || 0) / maxVol) * volHeight;
-      ctx.globalAlpha = 0.32;
+      ctx.globalAlpha = 0.28;
       ctx.fillRect(cx - bar / 2, volTop + volHeight - vh, bar, vh);
       ctx.globalAlpha = 1;
     });
 
     const drawLine = (key: "ma20" | "ma60" | "ma120", color: string) => {
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       let started = false;
       visible.forEach((row, index) => {
@@ -353,97 +260,362 @@ function StockChart({ rows }: { rows: KLine[] }) {
       });
       ctx.stroke();
     };
-    drawLine("ma20", "#2f6fa9");
-    drawLine("ma60", "#a96a16");
-    drawLine("ma120", "#5d5fa8");
+    drawLine("ma20", "#b7892b");
+    drawLine("ma60", "#2f6fa9");
+    drawLine("ma120", "#7a5aa6");
 
     if (hoverIndex != null && hoverIndex >= view.start && hoverIndex < view.end) {
-      const local = hoverIndex - view.start;
-      const cx = x(local);
-      ctx.strokeStyle = "#2a3439";
-      ctx.setLineDash([4, 4]);
+      const cx = x(hoverIndex - view.start);
+      ctx.strokeStyle = "#9a9e9a";
+      ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(cx, priceTop);
       ctx.lineTo(cx, volTop + volHeight);
       ctx.stroke();
       ctx.setLineDash([]);
     }
-  }, [visible, hoverIndex, view, rows.length]);
 
-  useEffect(() => {
-    const onResize = () => setView((current) => ({ ...current }));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+    const ticks = [0, Math.floor(visible.length / 2), visible.length - 1];
+    ctx.fillStyle = "#8a8f92";
+    ticks.forEach((index, position) => {
+      const row = visible[index];
+      if (!row) return;
+      const text = fmt.date(row.date_ms).slice(5);
+      const cx = x(index);
+      ctx.textAlign = position === 0 ? "left" : position === 2 ? "right" : "center";
+      ctx.fillText(text, position === 0 ? left : position === 2 ? right : cx, rect.height - 4);
+    });
+    ctx.textAlign = "left";
+  }, [visible, hoverIndex, view, rows.length]);
 
   function indexFromClientX(clientX: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || !visible.length) return null;
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - 46) / Math.max(1, rect.width - 62)));
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - 8) / Math.max(1, rect.width - 64)));
     return Math.max(view.start, Math.min(view.end - 1, view.start + Math.floor(ratio * visible.length)));
   }
 
-  return <Panel className="stock-chart-panel" title="前复权日 K 与成交量" action={<div className="chart-actions"><button className="icon-button" type="button" aria-label="放大图表" title="放大" onClick={() => zoom(0.75)}><ZoomIn size={16} aria-hidden="true" /></button><button className="icon-button" type="button" aria-label="缩小图表" title="缩小" onClick={() => zoom(1.25)}><ZoomOut size={16} aria-hidden="true" /></button></div>}>
-    <div className="chart-toolbar" aria-label="区间切换">
-      {[60, 120, 250].map((size) => <button key={size} className={view.end - view.start === Math.min(size, rows.length) ? "active" : ""} onClick={() => updateView({ start: rows.length - size, end: rows.length })}>{size}日</button>)}
-      <button className={view.start === 0 && view.end === rows.length ? "active" : ""} onClick={() => updateView({ start: 0, end: rows.length })}>全部</button>
-      <span>MA20</span><span>MA60</span><span>MA120</span>
-    </div>
-    <div
-      ref={wrapRef}
-      className="stock-canvas-wrap"
-      tabIndex={0}
-      role="img"
-      aria-label="同花顺前复权 K 线图，可用鼠标滚轮缩放、拖拽平移，键盘左右键平移，加减键缩放"
-      onWheel={(event) => { event.preventDefault(); zoom(event.deltaY < 0 ? 0.85 : 1.15); }}
-      onMouseMove={(event) => { if (drag.current) { const dx = event.clientX - drag.current.x; const step = Math.round((-dx / Math.max(1, event.currentTarget.clientWidth - 62)) * (drag.current.view.end - drag.current.view.start)); updateView({ start: drag.current.view.start + step, end: drag.current.view.end + step }); } setHoverIndex(indexFromClientX(event.clientX)); }}
-      onMouseLeave={() => { setHoverIndex(null); drag.current = null; }}
-      onMouseDown={(event) => { drag.current = { x: event.clientX, view }; }}
-      onMouseUp={() => { drag.current = null; }}
-      onKeyDown={(event) => {
-        const width = view.end - view.start;
-        if (event.key === "ArrowLeft") updateView({ start: view.start - 8, end: view.end - 8 });
-        if (event.key === "ArrowRight") updateView({ start: view.start + 8, end: view.end + 8 });
-        if (event.key === "+" || event.key === "=") zoom(0.85);
-        if (event.key === "-" || event.key === "_") zoom(1.15);
-        if (event.key === "Home") updateView({ start: 0, end: width });
-        if (event.key === "End") updateView({ start: rows.length - width, end: rows.length });
-      }}
+  return (
+    <Panel
+      className="stock-chart-panel"
+      kicker="PRICE"
+      title="前复权日 K"
+      action={
+        <div className="chart-actions">
+          <div className="chart-toolbar" aria-label="区间切换">
+            {[60, 120, 250].map((size) => (
+              <button key={size} type="button" className={view.end - view.start === Math.min(size, rows.length) ? "active" : ""} onClick={() => updateView({ start: rows.length - size, end: rows.length })}>
+                {size}日
+              </button>
+            ))}
+            <button type="button" className={view.start === 0 && view.end === rows.length ? "active" : ""} onClick={() => updateView({ start: 0, end: rows.length })}>
+              全部
+            </button>
+          </div>
+          <div className="chart-zoom">
+            <button type="button" className="icon-button compact" aria-label="放大图表" onClick={() => zoom(0.8)}>
+              +
+            </button>
+            <button type="button" className="icon-button compact" aria-label="缩小图表" onClick={() => zoom(1.25)}>
+              −
+            </button>
+          </div>
+        </div>
+      }
     >
-      <canvas ref={canvasRef} />
-    </div>
-    {hover && <div className="quote-strip">
-      <span>{dateText(hover.date_ms)}</span>
-      <span>开 {fmt.number(hover.open_price)}</span>
-      <span>高 {fmt.number(hover.high_price)}</span>
-      <span>低 {fmt.number(hover.low_price)}</span>
-      <strong className={tone((hover.close_price - hover.open_price) / hover.open_price)}>收 {fmt.number(hover.close_price)}</strong>
-      <span>额 {moneyYi(hover.turnover)}</span>
-    </div>}
-  </Panel>;
+      <div className="chart-legend">
+        <span><i style={{ background: "#b7892b" }} />MA20</span>
+        <span><i style={{ background: "#2f6fa9" }} />MA60</span>
+        <span><i style={{ background: "#7a5aa6" }} />MA120</span>
+        <em>滚轮缩放 · 拖拽平移</em>
+      </div>
+      <div
+        ref={wrapRef}
+        className="stock-canvas-wrap"
+        tabIndex={0}
+        role="img"
+        aria-label="股票前复权 K 线图，可用鼠标滚轮缩放、拖拽平移，键盘左右键平移，加减键缩放"
+        onWheel={(event) => {
+          event.preventDefault();
+          zoom(event.deltaY < 0 ? 0.85 : 1.15);
+        }}
+        onMouseMove={(event) => {
+          if (drag.current) {
+            const dx = event.clientX - drag.current.x;
+            const step = Math.round((-dx / Math.max(1, event.currentTarget.clientWidth - 64)) * (drag.current.view.end - drag.current.view.start));
+            updateView({ start: drag.current.view.start + step, end: drag.current.view.end + step });
+          }
+          setHoverIndex(indexFromClientX(event.clientX));
+        }}
+        onMouseLeave={() => {
+          setHoverIndex(null);
+          drag.current = null;
+        }}
+        onMouseDown={(event) => {
+          drag.current = { x: event.clientX, view };
+        }}
+        onMouseUp={() => {
+          drag.current = null;
+        }}
+        onKeyDown={(event) => {
+          const width = view.end - view.start;
+          if (event.key === "ArrowLeft") updateView({ start: view.start - 8, end: view.end - 8 });
+          if (event.key === "ArrowRight") updateView({ start: view.start + 8, end: view.end + 8 });
+          if (event.key === "+" || event.key === "=") zoom(0.85);
+          if (event.key === "-" || event.key === "_") zoom(1.15);
+          if (event.key === "Home") updateView({ start: 0, end: width });
+          if (event.key === "End") updateView({ start: rows.length - width, end: rows.length });
+        }}
+      >
+        <canvas ref={canvasRef} />
+        {hover && (
+          <div className="chart-tooltip" style={{ left: `${Math.max(8, Math.min(72, hoverX))}%` }}>
+            <strong>{fmt.date(hover.date_ms)}</strong>
+            <span>开 <em>{fmt.number(hover.open_price)}</em> 高 <em>{fmt.number(hover.high_price)}</em></span>
+            <span>低 <em>{fmt.number(hover.low_price)}</em> 收 <em className={tone(hover.close_price - hover.open_price)}>{fmt.number(hover.close_price)}</em></span>
+            <span>成交额 <em>{moneyYi(hover.turnover)}</em></span>
+          </div>
+        )}
+      </div>
+      {hover && (
+        <div className="quote-strip">
+          <span>{fmt.date(hover.date_ms)}</span>
+          <span>开 {fmt.number(hover.open_price)}</span>
+          <span>高 {fmt.number(hover.high_price)}</span>
+          <span>低 {fmt.number(hover.low_price)}</span>
+          <strong className={tone(hover.close_price - hover.open_price)}>收 {fmt.number(hover.close_price)}</strong>
+          <span>额 {moneyYi(hover.turnover)}</span>
+        </div>
+      )}
+    </Panel>
+  );
 }
 
-export function StockOverview() {
-  const [queryText, setQueryText] = useState(DEFAULT_QUERY);
-  const [submitted, setSubmitted] = useState(DEFAULT_QUERY);
-  const [activeTab, setActiveTab] = useState<"trend" | "finance" | "roadmap">("trend");
-  const windowRange = useMemo(() => buildDateWindow(RANGE_DAYS), [submitted]);
+function FinancePanel({ thscode }: { thscode: string }) {
+  const [metric, setMetric] = useState<keyof FinanceRow>("operating_income");
+  const query = useQuery({
+    queryKey: ["stock-financial-summary", thscode],
+    queryFn: () => api.post<JsonMap>("/market/a-share/financial-summary", { thscode, period: "quarterly", limit: 8 }, 45_000),
+  });
+  const rows = (query.data?.rows || []) as FinanceRow[];
+  const latest = rows[rows.length - 1];
+  const metrics = (query.data?.metrics || {}) as JsonMap;
 
+  if (query.isLoading) return <Panel><Loading label="正在读取最近 8 期季度财报" /></Panel>;
+  if (query.error) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+  if (!latest) return <Panel><Empty>财报接口暂无可展示数据</Empty></Panel>;
+
+  return (
+    <>
+      <div className="metric-grid four">
+        <Metric label="营收同比" value={fmt.signed(metrics.income_yoy_pct)} detail={moneyYi(latest.operating_income)} tone={tone(metrics.income_yoy_pct)} />
+        <Metric label="净利润同比" value={fmt.signed(metrics.profit_yoy_pct)} detail={moneyYi(latest.net_profit)} tone={tone(metrics.profit_yoy_pct)} />
+        <Metric label="毛利率" value={fmt.percent(metrics.gross_margin_pct)} detail={`净利率 ${fmt.percent(metrics.net_margin_pct)}`} tone={tone(metrics.gross_margin_pct)} />
+        <Metric label="有息负债 / 资产" value={fmt.percent(metrics.debt_assets_pct)} detail={`报告期 ROE ${fmt.percent(metrics.roe_pct)}`} />
+      </div>
+
+      <Panel
+        kicker="QUARTERS"
+        title="单季财务序列"
+        action={
+          <Segmented
+            label="财务指标切换"
+            value={metric as string}
+            onChange={(value) => setMetric(value as keyof FinanceRow)}
+            options={[
+              { value: "operating_income", label: "营收" },
+              { value: "net_profit", label: "净利润" },
+              { value: "act_cash_flow_net", label: "经营现金流" },
+            ]}
+          />
+        }
+      >
+        <FinancialBars rows={rows} metric={metric} />
+        <div className="finance-meta">
+          <div><span>最新报告期</span><strong>{periodLabel(latest)}</strong></div>
+          <div><span>披露日</span><strong>{latest.report_date_ms ? fmt.date(latest.report_date_ms) : "—"}</strong></div>
+          <div><span>字段完整度</span><strong>{metrics.field_count ?? "—"}/6</strong></div>
+          <p>图表为年内累计值差分后的单季口径；缺失字段保持空值，不补零，不生成行业均值或买卖评分。</p>
+        </div>
+      </Panel>
+
+      <Panel kicker="STATEMENTS" title="报告期明细" action={<SourceLine asOf={periodLabel(latest)} note="单位：人民币" />}>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">报告期</th>
+                <th scope="col" className="num">营业收入（累计）</th>
+                <th scope="col" className="num">净利润（累计）</th>
+                <th scope="col" className="num">经营现金流（累计）</th>
+                <th scope="col" className="num">总资产</th>
+                <th scope="col" className="num">有息负债</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...rows].reverse().map((row) => (
+                <tr key={row.period_end_ms}>
+                  <td>{periodLabel(row)}</td>
+                  <td className="num">{moneyYi(row.operating_income)}</td>
+                  <td className="num">{moneyYi(row.net_profit)}</td>
+                  <td className="num">{moneyYi(row.act_cash_flow_net)}</td>
+                  <td className="num">{moneyYi(row.assets_total)}</td>
+                  <td className="num">{moneyYi(row.total_debt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </>
+  );
+}
+
+function stanceTone(stance: string) {
+  if (stance === "positive") return "up";
+  if (stance === "negative") return "down";
+  return "neutral";
+}
+
+function AnalysisPanel({ thscode, name }: { thscode: string; name: string }) {
+  const query = useQuery({
+    queryKey: ["stock-analysis", thscode],
+    queryFn: () => api.post<JsonMap>("/market/a-share/analysis", { thscode, name }, 90_000),
+  });
+  if (query.isLoading) return <Panel><Loading label="正在计算规则化研究结论" /></Panel>;
+  if (query.error) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+  const data = query.data;
+  if (!data || data.error) return <Panel><ErrorState error={new Error(data?.error || "分析暂不可用")} onRetry={() => query.refetch()} /></Panel>;
+
+  const score = data.score || {};
+  const components = data.components || [];
+  const summary = data.summary || [];
+  const risks = data.risks || [];
+
+  return (
+    <>
+      <section className="analysis-hero">
+        <div className={`score-dial ${(score.total || 0) >= 50 ? "positive" : "negative"}`}>
+          <span className="score-number">{score.total ?? "—"}</span>
+          <small>/ 100</small>
+        </div>
+        <div className="analysis-verdict">
+          <span className="eyebrow">RULE-BASED VIEW</span>
+          <h2>{score.label || "—"}</h2>
+          <p>
+            15 条公开规则对趋势、动量、波动与财务质量加权，因子覆盖率 <strong>{score.coverage_pct ?? 0}%</strong>。
+            评分只解释已发生的数据，不预测价格。
+          </p>
+          <div className="verdict-tags">
+            <Badge tone="accent">前复权日线</Badge>
+            <Badge>报告期 {data.financial?.report_period || "—"}</Badge>
+            <Badge>证据 {data.evidence?.history_points ?? 0} 个行情点</Badge>
+          </div>
+        </div>
+      </section>
+
+      <div className="metric-grid four">
+        <Metric label="20 日涨跌" value={fmt.signed(data.trend?.return_20d)} tone={tone(data.trend?.return_20d)} detail={`60 日 ${fmt.signed(data.trend?.return_60d)}`} />
+        <Metric label="RSI(14)" value={fmt.number(data.trend?.rsi14, 1)} detail="45–65 为中性区间" />
+        <Metric label="20 日年化波动" value={fmt.percent(data.trend?.volatility_20d_pct)} tone="down" detail="历史波动，不代表未来" />
+        <Metric label="近 250 日最大回撤" value={fmt.percent(data.trend?.max_drawdown_250d_pct)} tone="down" detail={`距一年高点 ${fmt.signed(data.price?.drawdown_from_high_pct)}`} />
+      </div>
+
+      <div className="analysis-components">
+        {components.map((component: JsonMap) => {
+          const rules = component.rules || [];
+          const earned = rules.reduce((sum: number, rule: JsonMap) => sum + (rule.value != null ? rule.points : 0), 0);
+          const possible = rules.reduce((sum: number, rule: JsonMap) => sum + (rule.value != null ? rule.max_points : 0), 0);
+          return (
+            <Panel key={component.key} kicker={`WEIGHT ${component.weight}%`} title={component.label} className="component-card">
+              <div className="component-score">
+                <strong>{possible ? Math.round((earned / possible) * 100) : "—"}</strong>
+                <span>{possible ? `${earned.toFixed(1)} / ${possible}` : "无可用数据"}</span>
+              </div>
+              <ul className="rule-list">
+                {rules.map((rule: JsonMap) => (
+                  <li key={rule.key} className={rule.value == null ? "unavailable" : stanceTone(rule.stance)}>
+                    <span className="rule-dot" aria-hidden="true" />
+                    <span className="rule-label">{rule.label}</span>
+                    <span className="rule-value">
+                      {rule.value == null ? "—" : `${fmt.number(rule.value, Math.abs(Number(rule.value)) >= 100 ? 0 : 2)}${rule.unit || ""}`}
+                    </span>
+                    <span className="rule-points">{rule.value == null ? "缺失" : `${rule.points}/${rule.max_points}`}</span>
+                    <small>{rule.note}</small>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          );
+        })}
+      </div>
+
+      <div className="analysis-columns">
+        <Panel kicker="READOUT" title="研究摘要">
+          <ol className="readout">
+            {summary.map((item: string, index: number) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ol>
+          <div className="levels">
+            <div><span>20 日支撑</span><strong>{fmt.number(data.price?.support_20d)}</strong></div>
+            <div><span>20 日压力</span><strong>{fmt.number(data.price?.resistance_20d)}</strong></div>
+            <div><span>MA20 / MA60</span><strong>{fmt.number(data.price?.ma20)} / {fmt.number(data.price?.ma60)}</strong></div>
+          </div>
+        </Panel>
+        <Panel kicker="RISK" title="风险与边界" action={<ShieldAlert size={15} aria-hidden="true" />}>
+          <ul className="risk-list">
+            {risks.map((risk: string) => (
+              <li key={risk}>{risk}</li>
+            ))}
+          </ul>
+          <div className="analysis-warnings">
+            {(data.warnings || []).map((warning: string) => (
+              <span key={warning}>{warning}</span>
+            ))}
+          </div>
+          <p className="disclaimer">{data.disclaimer}</p>
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+export default function StockOverview({ param }: { param?: string }) {
+  const initial = param?.trim() || DEFAULT_QUERY;
+  const [queryText, setQueryText] = useState(initial);
+  const [submitted, setSubmitted] = useState(initial);
+  const [activeTab, setActiveTab] = useState<"trend" | "finance" | "analysis">("trend");
+
+  useEffect(() => {
+    if (!param) return;
+    setQueryText(param);
+    setSubmitted(param);
+  }, [param]);
+
+  const windowRange = useMemo(() => buildDateWindow(RANGE_DAYS), []);
   const symbolQuery = useQuery({
     queryKey: ["stock-symbol", submitted],
     queryFn: () => api.post<JsonMap>("/market/tickers/search", { keyword: submitted, asset_type: "a-share", limit: 10 }, 25_000),
   });
-
   const symbols = unwrapItems(symbolQuery.data) as SymbolItem[];
-  const exact = symbols.filter((item) => item.asset_type === "a-share" && (item.name === submitted || item.name === DEFAULT_QUERY || item.ticker === submitted || item.thscode === submitted.toUpperCase()));
-  const selected = exact.length === 1 ? exact[0] : symbols.length === 1 ? symbols[0] : null;
+  const selected = useMemo(() => {
+    if (!symbols.length) return null;
+    const exact = symbols.filter(
+      (item) =>
+        item.asset_type === "a-share" &&
+        (item.thscode === submitted.toUpperCase() || item.ticker === submitted || item.name === submitted),
+    );
+    if (exact.length === 1) return exact[0];
+    if (symbols.length === 1) return symbols[0];
+    return null;
+  }, [symbols, submitted]);
 
   const snapshotQuery = useQuery({
     queryKey: ["stock-snapshot", selected?.thscode],
     enabled: Boolean(selected?.thscode),
     queryFn: () => api.post<JsonMap>("/market/a-share/snapshot", { thscodes: selected?.thscode }, 30_000),
   });
-
   const historyQuery = useQuery({
     queryKey: ["stock-history", selected?.thscode, windowRange.start, windowRange.end],
     enabled: Boolean(selected?.thscode),
@@ -454,65 +626,142 @@ export function StockOverview() {
   const rows = useMemo(() => normalizeRows(unwrapItems(historyQuery.data)), [historyQuery.data]);
   const latest = rows[rows.length - 1];
   const first = rows[0];
-  const last60 = rows.slice(-60);
-  const last20 = rows.slice(-20);
   const rangePct = pct(first?.close_price, latest?.close_price);
-  const avg20Turnover = avgTurnover(last20);
-  const updatedAt = Number(snapshotQuery.data?.timestamp || historyQuery.data?.timestamp || Date.now());
-  const loading = symbolQuery.isLoading || snapshotQuery.isLoading || historyQuery.isLoading;
-  const error = symbolQuery.error || snapshotQuery.error || historyQuery.error;
+  const avg20Turnover = avgTurnover(rows.slice(-20));
+  const vol20 = annualVolatility(rows);
+  const updatedAt = Number(snapshotQuery.data?.timestamp || historyQuery.data?.timestamp || latest?.date_ms || 0);
 
   function submit() {
-    setSubmitted(queryText.trim() || DEFAULT_QUERY);
+    const next = queryText.trim() || DEFAULT_QUERY;
+    setSubmitted(next);
+    if (next !== param) navigate("stock", next);
   }
 
-  return <div className="page stock-page">
-    <div className="page-title">
-      <div><span className="eyebrow">A-SHARE TRENDS</span><h1>单股行情与趋势速览</h1><p>标的消歧、前复权 K 线、成交量与均线联动分析</p></div>
-      <button className="icon-button" type="button" aria-label="刷新数据" title="刷新数据" onClick={() => { symbolQuery.refetch(); snapshotQuery.refetch(); historyQuery.refetch(); }}><RefreshCw size={17} aria-hidden="true" /></button>
-    </div>
+  const loading = symbolQuery.isLoading || (selected && (snapshotQuery.isLoading || historyQuery.isLoading));
+  const error = symbolQuery.error || snapshotQuery.error || historyQuery.error;
 
-    <div className="toolbar">
-      <label className="search-field"><span className="sr-only">股票名称或代码</span><Search size={16} aria-hidden="true" /><input value={queryText} name="stock_query" autoComplete="off" onChange={(event) => setQueryText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") submit(); }} placeholder="输入股票名称、代码或 thscode…" /></label>
-      <button className="primary" type="button" onClick={submit}>查询</button>
-    </div>
-
-    {symbolQuery.data && !selected && <Panel><Empty>{symbols.length ? "搜索结果不唯一，请输入更精确的股票名称或代码" : "未找到 A 股标的"}</Empty></Panel>}
-    {error ? <ErrorState error={error} /> : loading ? <Loading label="正在读取 Fuyao / HiThink 行情数据" /> : selected && rows.length ? <>
-      <Panel className="stock-hero">
-        <div className="stock-identity">
-          <div><span>{selected.thscode}</span><h2>{selected.name || submitted}</h2><p>数据源 Fuyao / HiThink REST API · 前复权日线 · {dateText(first.date_ms)} 至 {dateText(latest.date_ms)}</p></div>
-          <div className="stock-price"><span>最新价</span><strong className={tone(snapshot.price_change_ratio_pct)}>{fmt.number(snapshot.last_price ?? latest.close_price)}</strong><small className={tone(snapshot.price_change_ratio_pct)}>{fmt.number(snapshot.price_change)} / {fmt.percent(snapshot.price_change_ratio_pct)}</small></div>
+  return (
+    <div className="page stock-page">
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">SECURITY / RESEARCH</span>
+          <h1>个股研究</h1>
+          <p className="lede">行情、财务与规则化结论放在同一页，所有数字标注口径。</p>
         </div>
-      </Panel>
+        <form
+          className="search-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <Search size={15} aria-hidden="true" />
+          <input value={queryText} name="stock_query" autoComplete="off" onChange={(event) => setQueryText(event.target.value)} placeholder="股票名称、代码或 thscode" aria-label="股票名称、代码或 thscode" />
+          <button type="submit">查询</button>
+        </form>
+      </header>
 
-      <div className="segmented stock-tabs" role="tablist" aria-label="个股看板视图">
-        <button className={activeTab === "trend" ? "active" : ""} onClick={() => setActiveTab("trend")}>行情趋势</button>
-        <button className={activeTab === "finance" ? "active" : ""} onClick={() => setActiveTab("finance")}>财务体检</button>
-        <button className={activeTab === "roadmap" ? "active" : ""} onClick={() => setActiveTab("roadmap")}>灵感路线</button>
-      </div>
+      {symbolQuery.isLoading && <Panel><Loading label="正在检索标的" /></Panel>}
+      {error && <ErrorState error={error} onRetry={() => { symbolQuery.refetch(); snapshotQuery.refetch(); historyQuery.refetch(); }} />}
 
-      {activeTab === "trend" && <>
-        <div className="metric-grid stock-metrics">
-          <Metric label="区间涨跌幅" value={fmt.percent(rangePct)} detail={`${rows.length} 个交易日`} tone={tone(rangePct)} />
-          <Metric label="MA20 / MA60" value={`${fmt.number(latest.ma20)} / ${fmt.number(latest.ma60)}`} detail={`MA120 ${fmt.number(latest.ma120)}`} />
-          <Metric label="近60日最大回撤" value={fmt.percent(maxDrawdown(last60))} detail="按收盘价计算" tone="down" />
-          <Metric label="20日平均成交额" value={moneyYi(avg20Turnover)} detail={`最新成交额 ${moneyYi(snapshot.turnover ?? latest.turnover)}`} />
-        </div>
+      {!symbolQuery.isLoading && symbols.length > 1 && !selected && (
+        <Panel kicker="DISAMBIGUATION" title="选择标的">
+          <div className="candidate-list">
+            {symbols.map((item) => (
+              <button key={item.thscode} type="button" onClick={() => { setQueryText(item.thscode); setSubmitted(item.thscode); navigate("stock", item.thscode); }}>
+                <strong>{item.name || item.thscode}</strong>
+                <small>{item.thscode} · {item.exchange || item.asset_type}</small>
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </Panel>
+      )}
 
-        <StockChart rows={rows} />
-      </>}
+      {!symbolQuery.isLoading && !symbols.length && (
+        <Panel>
+          <Empty>未找到 A 股标的，试试股票代码（如 600519）或完整名称。</Empty>
+        </Panel>
+      )}
 
-      {activeTab === "finance" && <FinancialHealth selected={selected} />}
-      {activeTab === "roadmap" && <InspirationRoadmap />}
+      {loading && !error && <Panel><Loading label="正在读取行情与历史数据" /></Panel>}
 
-      <div className="stock-footnote">
-        <span>标的代码：{selected.thscode}</span>
-        <span>数据时间：{dateText(updatedAt)}</span>
-        <span>复权口径：前复权 forward</span>
-        <span>数据源：Fuyao / HiThink</span>
-        <strong>非投资建议</strong>
-      </div>
-    </> : <Panel><Empty>暂无可展示行情数据</Empty></Panel>}
-  </div>;
+      {!loading && selected && rows.length > 0 && (
+        <>
+          <section className={`quote-hero ${tone(snapshot.price_change_ratio_pct ?? rangePct)}`}>
+            <div className="quote-identity">
+              <div className="quote-name">
+                <h2>{selected.name || submitted}</h2>
+                <span>{selected.thscode}</span>
+                <Badge tone="accent">前复权</Badge>
+              </div>
+              <p className="quote-meta">
+                数据源 Fuyao / HiThink · {fmt.date(first.date_ms)} 至 {fmt.date(latest.date_ms)} · 行情时间 {fmt.time(updatedAt)}
+              </p>
+            </div>
+            <div className="quote-price">
+              <span>最新价</span>
+              <strong>{fmt.number(snapshot.last_price ?? latest.close_price)}</strong>
+              <Delta value={snapshot.price_change_ratio_pct ?? rangePct} showIcon />
+            </div>
+            <dl className="quote-facts">
+              <div><dt>今开</dt><dd>{fmt.number(snapshot.open_price)}</dd></div>
+              <div><dt>最高</dt><dd>{fmt.number(snapshot.high_price)}</dd></div>
+              <div><dt>最低</dt><dd>{fmt.number(snapshot.low_price)}</dd></div>
+              <div><dt>成交额</dt><dd>{moneyYi(snapshot.turnover ?? latest.turnover)}</dd></div>
+            </dl>
+          </section>
+
+          <div className="stock-tabs">
+            <Segmented
+              label="个股视图切换"
+              value={activeTab}
+              onChange={setActiveTab}
+              options={[
+                { value: "trend", label: "行情趋势" },
+                { value: "finance", label: "财务体检" },
+                { value: "analysis", label: "研究结论" },
+              ]}
+            />
+            <button className="icon-button" type="button" aria-label="刷新个股数据" onClick={() => { snapshotQuery.refetch(); historyQuery.refetch(); }}>
+              <RefreshCw size={15} aria-hidden="true" />
+            </button>
+          </div>
+
+          {activeTab === "trend" && (
+            <>
+              <div className="metric-grid four">
+                <Metric label="区间涨跌幅" value={fmt.signed(rangePct)} detail={`${rows.length} 个交易日`} tone={tone(rangePct)} />
+                <Metric label="均线位置" value={`${fmt.number(latest.ma20)} / ${fmt.number(latest.ma60)} / ${fmt.number(latest.ma120)}`} detail="MA20 / MA60 / MA120" />
+                <Metric label="近 60 日最大回撤" value={fmt.percent(maxDrawdown(rows.slice(-60)))} detail="按收盘价计算" tone="down" />
+                <Metric label="20 日平均成交额" value={moneyYi(avg20Turnover)} detail={`20 日年化波动 ${fmt.percent(vol20)}`} />
+              </div>
+              <StockChart rows={rows} />
+            </>
+          )}
+
+          {activeTab === "finance" && <FinancePanel thscode={selected.thscode} />}
+          {activeTab === "analysis" && (
+            <>
+              <div className="analysis-banner">
+                <Sparkles size={15} aria-hidden="true" />
+                <span>规则结论由确定性代码计算，LLM 只负责在问答中解释，不参与打分。</span>
+              </div>
+              <AnalysisPanel thscode={selected.thscode} name={selected.name || submitted} />
+            </>
+          )}
+
+          <footer className="page-foot">
+            <span>标的 {selected.thscode}</span>
+            <span>行情时间 {fmt.time(updatedAt)}</span>
+            <span>复权口径 前复权</span>
+            <span>数据源 Fuyao / HiThink</span>
+            <strong>仅供研究，不构成投资建议</strong>
+          </footer>
+        </>
+      )}
+
+      {!loading && selected && !rows.length && <Panel><Empty>该标的暂无可展示的历史行情</Empty></Panel>}
+    </div>
+  );
 }

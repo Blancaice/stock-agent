@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
@@ -104,6 +104,13 @@ class FuyaoDataSource:
 
     def search_tickers(self, keyword: str, asset_type: Optional[str] = "a-share", limit: int = 10) -> dict:
         return self._get("/api/meta/tickers/search", {"q": keyword, "asset_type": asset_type, "limit": limit})
+
+    def list_tickers(self, asset_type: str = "a-share", limit: int = 1000, offset: int = 0) -> dict:
+        return self._get("/api/meta/tickers/list", {"asset_type": asset_type, "limit": limit, "offset": offset})
+
+    def get_a_share_market_snapshot(self, limit: int = 6000) -> dict:
+        """One-page full-market snapshot; the upstream accepts up to 10000 rows."""
+        return self._get("/api/a-share/prices/snapshot", {"limit": limit, "offset": 0})
 
     def get_a_share_snapshot(self, thscodes: Optional[str | list[str]] = None, limit: int = 100, offset: int = 0) -> dict:
         params = {"thscodes": self.normalize_thscodes(thscodes)} if thscodes else {"limit": limit, "offset": offset}

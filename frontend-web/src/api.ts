@@ -1,7 +1,4 @@
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? "http://127.0.0.1:8003" : "/api");
-const DEV_DIRECT_API_BASE = "";
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
 export class ApiError extends Error {
   constructor(message: string, public status?: number) {
@@ -42,16 +39,7 @@ async function requestOnce<T>(base: string, path: string, init?: RequestInit, ti
 }
 
 async function request<T>(path: string, init?: RequestInit, timeout = 60_000): Promise<T> {
-  const bases = DEV_DIRECT_API_BASE ? [API_BASE, DEV_DIRECT_API_BASE] : [API_BASE];
-  let lastError: unknown;
-  for (const base of bases) {
-    try {
-      return await requestOnce<T>(base, path, init, timeout);
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError;
+  return requestOnce<T>(API_BASE, path, init, timeout);
 }
 
 export const api = {

@@ -1,3 +1,28 @@
+## 2026-11-14 现状（优先于下文历史记录）
+
+项目已删除基金功能，当前是 **A 股数据研究工作台**。下文涉及基金、Akshare 回退、
+持仓体检、交易方案的章节是历史记录，不代表当前实现。
+
+- 后端入口：`src/fund_agent/api.py`；数据源：`data_sources/fuyao_source.py`。
+- 新增纯函数服务：`services/market_overview.py`（全市场聚合）、
+  `services/stock_analysis.py`（15 条规则评分）、`services/financial_analysis.py`（三表对齐）。
+- 新增 API：`GET /market/overview`、`GET /market/concepts/ranking`、
+  `POST /market/a-share/analysis`。
+- Agent 工具已补齐到 17 个，包含市场总览、单股规则分析、指数历史、热股、飙升、
+  排名轨迹、异动、涨停池。
+- 前端已重构为 `MarketOverview / StockOverview / IndexConstituents / HeatRadar /
+  WatchlistAnomalies / Chat / DataStatus`，设计系统在 `frontend-web/src/styles.css`。
+- 数据口径：总览返回 `as_of`、`trade_date`、`fetched_at`、`warnings`；非交易日涨停池
+  为空时使用涨幅阈值估算并标记 `estimated`；财务图对年内累计值做差分得到单季口径。
+- 缓存：`services` 之外统一走 `cache.py` 的 L1（进程内存）+ L2（Redis）cache-aside；
+  key 前缀 `aresearch:v1`，TTL 分层并带抖动；Redis 故障自动降级内存并按
+  `CACHE_RECONNECT_SECONDS` 重试；`/data-sources/status` 暴露命中率、延迟、Key 数与最近错误。
+- 分布式单飞：`cache.get_or_load()` 用 `SET NX EX` + token + Lua 释放锁，避免多 worker
+  同时回源；等待方轮询缓存，锁超时或 Redis 不可用时回源兜底。
+- 数据库：生产走 MySQL（SQLAlchemy + PyMySQL），`DATABASE_URL` 留空回退 SQLite；
+  `storage.py` 提供 watchlist 持久化、`db_info` 和 `ping`。
+- 测试：`pytest tests`，默认 36 passed + 1 skipped；设置 `MYSQL_TEST_URL` 后 37 passed。
+
 ## 金融数据接口契约
 
 本项目所有金融数据 API / MCP 设计、接入、排错和代码生成，以
@@ -8,7 +33,7 @@
 MCP 配置说明见 `docs/fuyao-mcp.md`。MCP 只服务 Codex / IDE 开发期验证和排错；
 项目运行时使用 Fuyao / HiThink REST API，不依赖 Codex MCP。
 
-## 当前实现状态
+## 当前实现状态（历史：基金阶段）
 
 ### 数据源原则
 
@@ -70,6 +95,8 @@ MCP 配置说明见 `docs/fuyao-mcp.md`。MCP 只服务 Codex / IDE 开发期验
 - `FUYAO_API_KEY`、`FUYAO_TOKEN`：兼容旧配置名。
 - `TUSHARE_TOKEN`：可选补充数据源。
 - `REDIS_URL`、`CACHE_ENABLED`、`CACHE_TTL`：缓存配置。
+- `DATABASE_URL`：MySQL 连接串；留空回退 SQLite。
+- `MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD`：生产 compose 的 MySQL 配置。
 
 ## 推荐启动命令
 

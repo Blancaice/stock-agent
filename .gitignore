@@ -14,6 +14,7 @@ venv/
 
 # Local environment
 .env
+.history/
 
 # Frontend dependencies and build output
 node_modules/
@@ -23,3 +24,8 @@ frontend-web/*.tsbuildinfo
 frontend-web/*.png
 frontend-web/vite.config.js
 frontend-web/vite.config.d.ts
+
+# Runtime SQLite data (recreated on startup)
+data/*.db
+data/*.db-shm
+data/*.db-wal
