@@ -185,14 +185,6 @@ docker compose -f docker-compose.prod.yml up -d --build
 - 非交易日涨停池为空时，会按涨幅阈值估算并明确标记 `estimated`。
 - 项目不接真实交易，所有结果仅供数据研究，不构成投资建议。
 
-## Roadmap
 
-- [ ] 行业横截面与 PE / PB / PS 历史分位
-- [ ] 公告、新闻与龙虎榜证据
-- [ ] 包含费用、基准和信息可用时间的规则回测
-- [ ] Agent 评测集与工具证据有效率统计
-- [ ] 持久化 Agent checkpoint 与人工确认工作流
 
-## License
 
-如计划公开仓库，请在发布前补充许可证文件并在此处注明授权协议。
