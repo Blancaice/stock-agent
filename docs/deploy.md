@@ -152,6 +152,9 @@ MYSQL_DATABASE=aresearch
 MYSQL_USER=aresearch
 MYSQL_PASSWORD=change-me
 MYSQL_ROOT_PASSWORD=change-me-root
+
+# 1.6G 内存机器建议 1 个 worker；4G 以上可设 2
+API_WORKERS=1
 ```
 
 注意：

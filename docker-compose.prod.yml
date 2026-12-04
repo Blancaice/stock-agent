@@ -43,7 +43,7 @@ services:
       - --port
       - "8003"
       - --workers
-      - "2"
+      - ${API_WORKERS:-2}
       - --proxy-headers
       - --forwarded-allow-ips
       - "*"
@@ -55,6 +55,7 @@ services:
       mysql:
         condition: service_healthy
     restart: unless-stopped
+    networks: [internal]
     healthcheck:
       test:
         - CMD

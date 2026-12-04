@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   Bot,
-  DatabaseZap,
   Flame,
   LayoutDashboard,
   LineChart,
@@ -22,7 +21,6 @@ const WatchlistAnomalies = lazy(() => import("./pages/WatchlistAnomalies"));
 const IndexConstituents = lazy(() => import("./pages/IndexConstituents"));
 const HeatRadar = lazy(() => import("./pages/HeatRadar"));
 const Chat = lazy(() => import("./pages/Chat"));
-const DataStatus = lazy(() => import("./pages/DataStatus"));
 
 const pages = [
   { id: "overview", group: "市场", label: "市场总览", hint: "指数 · 宽度 · 榜单", icon: LayoutDashboard, component: MarketOverview },
@@ -31,7 +29,6 @@ const pages = [
   { id: "concept", group: "研究", label: "板块地图", hint: "概念 · 成分", icon: Network, component: IndexConstituents },
   { id: "watchlist", group: "研究", label: "自选监控", hint: "关注 · 异动", icon: Activity, component: WatchlistAnomalies },
   { id: "chat", group: "助手", label: "研究助手", hint: "带证据的问答", icon: Bot, component: Chat },
-  { id: "data", group: "系统", label: "数据状态", hint: "接口 · 缓存", icon: DatabaseZap, component: DataStatus },
 ] as const;
 
 function sessionState() {

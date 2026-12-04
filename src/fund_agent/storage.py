@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import DateTime, Index, Integer, String, UniqueConstraint, create_engine, delete, func, select
+from sqlalchemy import DateTime, Index, Integer, String, UniqueConstraint, create_engine, delete, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -98,7 +98,7 @@ def init_db(database_url: Optional[str] = None) -> None:
             _engine.dispose()
         try:
             engine = _create_engine(url)
-            Base.metadata.create_all(engine)
+            _create_tables(engine)
         except Exception as exc:
             raise RuntimeError(
                 f"无法初始化数据库 {_mask_url(url)}: {exc}. "
@@ -107,6 +107,29 @@ def init_db(database_url: Optional[str] = None) -> None:
         _engine = engine
         _session_factory = sessionmaker(bind=engine, expire_on_commit=False, future=True)
         _engine_url = url
+
+
+def _create_tables(engine: Engine) -> None:
+    """Create tables with a MySQL advisory lock.
+
+    Uvicorn starts multiple workers; all of them run lifespan at the same time.
+    ``create_all`` is check-then-create and can race (error 1050 "table already
+    exists"). GET_LOCK makes schema creation single-flight across workers.
+    """
+    if engine.dialect.name != "mysql":
+        Base.metadata.create_all(engine)
+        return
+    lock_name = f"{engine.url.database or 'aresearch'}:schema"
+    with engine.begin() as connection:
+        acquired = connection.execute(
+            text("SELECT GET_LOCK(:name, 30)"), {"name": lock_name}
+        ).scalar()
+        if acquired != 1:
+            raise RuntimeError("等待 MySQL schema 锁超时")
+        try:
+            Base.metadata.create_all(bind=connection)
+        finally:
+            connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": lock_name})
 
 
 def reset_engine() -> None:

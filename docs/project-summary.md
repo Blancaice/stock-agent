@@ -269,7 +269,6 @@ docker compose config --quiet  success
 
 - `docs/screenshots/overview.png`
 - `docs/screenshots/stock-analysis.png`
-- `docs/screenshots/redis-status.png`
 - `docs/screenshots/chat-markdown.png`
 - `docs/screenshots/mobile-overview.png`
 

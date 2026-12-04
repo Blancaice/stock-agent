@@ -295,7 +295,7 @@ systemctl reload nginx
 
 - 首页有指数和涨跌家数
 - `/api/health` 返回 `{"status":"ok"}`
-- 数据状态页显示 Redis 已连接
+- 用 `curl http://127.0.0.1:8003/data-sources/status` 确认 Redis 已连接（数据状态页已从产品前端移除，状态接口保留给运维）
 
 ---
 
