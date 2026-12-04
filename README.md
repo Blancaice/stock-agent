@@ -6,6 +6,12 @@ A-Research 基于 **React + FastAPI + LangGraph** 构建，接入 Fuyao / HiThin
 
 项目只处理公开市场数据，不接真实交易，不把规则评分包装成投资建议。
 
+## 在线体验
+
+**[http://8.137.208.49/](http://8.137.208.49/)**
+
+当前是 IP + HTTP 的演示环境，尚未绑定域名和 HTTPS；服务器资源有限，首次打开或冷数据查询可能较慢。公开演示没有登录鉴权，请勿提交敏感信息。
+
 ![A-Research 前端界面](image.png)
 
 ## 为什么做这个项目
@@ -27,7 +33,6 @@ A-Research 基于 **React + FastAPI + LangGraph** 构建，接入 Fuyao / HiThin
 | 热度雷达 | 热股、飙升榜、24 小时 / 小时排行及排名轨迹 |
 | 自选监控 | MySQL / SQLite 持久化、批量行情、当日异动 |
 | 研究助手 | LangGraph 自主选择 17 个数据工具，回答附数据源、时间与工具审计 |
-| 数据状态 | Fuyao、缓存、数据库、Agent 工具和降级状态可视化 |
 
 ### 个股评分
 
@@ -166,9 +171,11 @@ pytest tests
 生产编排使用 [`docker-compose.prod.yml`](docker-compose.prod.yml)：
 
 ```text
-Caddy（HTTPS） → Nginx + React → FastAPI × 2 → Redis
+Caddy（HTTP/HTTPS） → Nginx + React → FastAPI × 1（2G 演示机） → Redis
                                       └──────→ MySQL
 ```
+
+当前演示实例：`http://8.137.208.49/`。生产环境可按机器配置调整 `API_WORKERS`；1.6G 内存建议 1，4G 以上可用 2。
 
 ```bash
 cp .env.example .env
