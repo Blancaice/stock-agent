@@ -22,12 +22,12 @@
 | 缓存 | 单机内存，故障永久关闭 | L1 + Redis L2、自动重连、命中率、分布式单飞锁 |
 | 聊天 | 纯文本显示 Markdown | GFM 渲染、表格、代码块、复制回答 |
 | 部署 | 开发 compose，端口全暴露 | 生产 compose + Caddy/Nginx/HTTPS/限流/非 root |
-| 工程 | 4 个测试文件、8 个用例，DB 入库 | 41 个用例（MySQL 集成测试 42），DB 移出版本控制 |
+| 工程 | 4 个测试文件、8 个用例，DB 入库 | 43 个用例（MySQL 集成测试 44），DB 移出版本控制 |
 
 验证结果：
 
 ```text
-pytest          41 passed + 1 skipped（设置 MYSQL_TEST_URL 后 42 passed）
+pytest          43 passed + 1 skipped（设置 MYSQL_TEST_URL 后 44 passed）
 tsc -b          0 errors
 vite build      success
 全市场快照      5,571 只有效标的
@@ -236,7 +236,7 @@ Redis 故障      接口仍 200，mode=memory
 - `docs/cloudflare.md`：Tunnel 方案与 Access；
 - `docs/baota.md`：宝塔 Nginx + systemd 原生部署；
 - `data/app.db*` 移出版本控制并加入 `.gitignore`；
-- 测试从 4 个文件、8 个用例增加到 41 个用例（MySQL 集成测试另计 1 个）。
+- 测试从 4 个文件、8 个用例增加到 43 个用例（MySQL 集成测试另计 1 个）。
 
 ---
 

@@ -21,9 +21,11 @@
   同时回源；等待方轮询缓存，锁超时或 Redis 不可用时回源兜底。
 - 数据库：生产走 MySQL（SQLAlchemy + PyMySQL），`DATABASE_URL` 留空回退 SQLite；
   `storage.py` 提供 watchlist 持久化、`db_info` 和 `ping`。
-- 测试：`pytest tests`，默认 41 passed + 1 skipped；设置 `MYSQL_TEST_URL` 后 42 passed。
+- 测试：`pytest tests`，默认 43 passed + 1 skipped；设置 `MYSQL_TEST_URL` 后 44 passed。
 - 数据分析：`analysis/technical_score_backtest.py` 是可复现的因子回测，报告在
   `docs/analysis/technical-score-backtest.md`，当前结论为技术评分不具备稳定预测力。
+  样本外验证在 `analysis/out_of_sample_validation.py`，报告在
+  `docs/analysis/out-of-sample-validation.md`。
 
 ## 金融数据接口契约
 

@@ -131,8 +131,8 @@ def band(value: Optional[float], bands: list[tuple[float, float]]) -> float:
     return 0
 
 
-def technical_score(closes: list[float]) -> Optional[float]:
-    """0-100 score using the technical 70 points of the product rule set."""
+def technical_components(closes: list[float]) -> Optional[dict[str, float]]:
+    """Normalized 0-1 components for the technical 70-point rule set."""
     if len(closes) < 120:
         return None
     ma20 = mean(closes[-20:])
@@ -147,28 +147,57 @@ def technical_score(closes: list[float]) -> Optional[float]:
     vol20 = annualized_vol(closes)
     drawdown = max_drawdown(closes)
 
-    points = 0.0
-    points += 6 if price >= ma20 else 1.5
-    points += 6 if ma20 >= ma60 else 1.5
-    points += 6 if ma60 >= ma120 else 1.5
-    points += 6 if price >= ma120 else 1.5
-    points += 6 if slope is not None and slope > 0 else 2
+    trend = 0.0
+    trend += 6 if price >= ma20 else 1.5
+    trend += 6 if ma20 >= ma60 else 1.5
+    trend += 6 if ma60 >= ma120 else 1.5
+    trend += 6 if price >= ma120 else 1.5
+    trend += 6 if slope is not None and slope > 0 else 2
 
-    points += band(r20, [(10, 8), (3, 6.5), (0, 5), (-5, 2.5)])
-    points += band(r60, [(20, 7), (5, 5.5), (0, 4), (-10, 1.5)])
+    momentum = 0.0
+    momentum += band(r20, [(10, 8), (3, 6.5), (0, 5), (-5, 2.5)])
+    momentum += band(r60, [(20, 7), (5, 5.5), (0, 4), (-10, 1.5)])
     if rsi14 is None:
         pass
     elif 45 <= rsi14 <= 65:
-        points += 5
+        momentum += 5
     elif 35 <= rsi14 < 45 or 65 < rsi14 <= 75:
-        points += 3
+        momentum += 3
     else:
-        points += 1
+        momentum += 1
 
-    points += band(-vol20 if vol20 is not None else None, [(-20, 10), (-30, 7.5), (-45, 4.5)])
-    points += band(drawdown if drawdown is not None else None, [(-10, 10), (-20, 7), (-30, 4)])
+    risk = 0.0
+    risk += band(-vol20 if vol20 is not None else None, [(-20, 10), (-30, 7.5), (-45, 4.5)])
+    risk += band(drawdown if drawdown is not None else None, [(-10, 10), (-20, 7), (-30, 4)])
 
-    return round(points / 70 * 100, 2)
+    return {
+        "trend": round(trend / 30, 4),
+        "momentum": round(momentum / 20, 4),
+        "risk": round(risk / 20, 4),
+    }
+
+
+def technical_score(
+    closes: list[float],
+    weights: tuple[float, float, float] = (30, 20, 20),
+) -> Optional[float]:
+    """0-100 score using the technical 70 points of the product rule set.
+
+    ``weights`` are the trend/momentum/risk weights. The default reproduces the
+    product score; the out-of-sample script searches a small set of weights.
+    """
+    components = technical_components(closes)
+    if components is None:
+        return None
+    total = sum(weights)
+    if total <= 0:
+        return None
+    score = (
+        weights[0] * components["trend"]
+        + weights[1] * components["momentum"]
+        + weights[2] * components["risk"]
+    ) / total * 100
+    return round(score, 2)
 
 
 def rank(values: list[float]) -> list[float]:
