@@ -29,3 +29,6 @@ frontend-web/vite.config.d.ts
 data/*.db
 data/*.db-shm
 data/*.db-wal
+
+# Offline analysis cache
+analysis/.cache/

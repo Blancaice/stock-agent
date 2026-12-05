@@ -158,6 +158,27 @@ npm run dev
 
 更完整的设计取舍和改造过程见 [`docs/project-summary.md`](docs/project-summary.md)。
 
+## 数据分析
+
+除了页面上的指标，仓库里有一份可复现的因子回测：
+
+- [`docs/analysis/technical-score-backtest.md`](docs/analysis/technical-score-backtest.md)
+- [`analysis/technical_score_backtest.py`](analysis/technical_score_backtest.py)
+
+它检验个股技术评分（70 分部分）对未来 20 个交易日收益的横截面区分度：月末调仓、分五组、计算 Rank IC、分位收益、累计收益、回撤和近似交易成本。
+
+当前样本（58 只高成交额股票，2024-02 至 2026-10）的结论是：
+
+- 平均 Rank IC 约 **0.005**，ICIR 约 **0.02**；
+- 高分组 Q5 累计收益 **276.21%**，低于等权基准 **309.59%**；
+- 分位收益不单调，评分没有稳定的预测能力。
+
+因此产品里把它定位为「当前结构与风险的描述」，而不是预期收益或买卖信号。这是一份**负结果**报告，但比只看回测曲线更接近真实的数据分析。
+
+```bash
+python analysis/technical_score_backtest.py --limit 60
+```
+
 ## 测试
 
 ```bash
