@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T16:00:03",
+  "generated_at": "2026-12-05T17:22:45",
   "protocol": {
     "train_end": "2025-06-30",
     "valid_end": "2025-12-31",
@@ -754,5 +754,498 @@
     "low": -0.1518,
     "high": 0.2811,
     "mean": 0.0643
+  },
+  "test_diagnostics": {
+    "leave_one_out": [
+      {
+        "omitted": "2026-01-30",
+        "ic": 0.0628,
+        "spread": 26.32
+      },
+      {
+        "omitted": "2026-02-27",
+        "ic": 0.1048,
+        "spread": 45.52
+      },
+      {
+        "omitted": "2026-03-31",
+        "ic": 0.0597,
+        "spread": 22.38
+      },
+      {
+        "omitted": "2026-04-30",
+        "ic": 0.0268,
+        "spread": 11.22
+      },
+      {
+        "omitted": "2026-05-29",
+        "ic": -0.0007,
+        "spread": 4.53
+      },
+      {
+        "omitted": "2026-06-30",
+        "ic": 0.1295,
+        "spread": 63.26
+      },
+      {
+        "omitted": "2026-07-31",
+        "ic": 0.1093,
+        "spread": 38.6
+      },
+      {
+        "omitted": "2026-08-31",
+        "ic": 0.032,
+        "spread": 19.88
+      },
+      {
+        "omitted": "2026-09-30",
+        "ic": 0.07,
+        "spread": 33.24
+      },
+      {
+        "omitted": "2026-10-30",
+        "ic": 0.0489,
+        "spread": 22.97
+      }
+    ],
+    "monthly_quantiles": [
+      {
+        "date": "2026-01-30",
+        "quantiles": [
+          3.0610838156053366,
+          8.782157086648548,
+          7.908835939452001,
+          2.745872959163997,
+          8.274677724061032
+        ]
+      },
+      {
+        "date": "2026-02-27",
+        "quantiles": [
+          -5.67196771971042,
+          7.24951681892384,
+          -2.610010135665229,
+          -9.033300255654181,
+          -11.0397434559683
+        ]
+      },
+      {
+        "date": "2026-03-31",
+        "quantiles": [
+          17.930917021493627,
+          23.595050120480014,
+          24.017699944468013,
+          26.914756343874913,
+          26.551373409237684
+        ]
+      },
+      {
+        "date": "2026-04-30",
+        "quantiles": [
+          -4.029681172018327,
+          10.252624448854283,
+          18.901675534923225,
+          12.503346083895789,
+          27.701234926670566
+        ]
+      },
+      {
+        "date": "2026-05-29",
+        "quantiles": [
+          -13.440683553280946,
+          20.795139493306692,
+          31.895374962906946,
+          35.240234386778816,
+          48.41486648723225
+        ]
+      },
+      {
+        "date": "2026-06-30",
+        "quantiles": [
+          -1.5699665431686842,
+          -19.767607506220394,
+          -34.52716723306148,
+          -30.91205331386561,
+          -30.909708448132974
+        ]
+      },
+      {
+        "date": "2026-07-31",
+        "quantiles": [
+          20.946214364379873,
+          27.593768672516827,
+          11.058517053458154,
+          8.7468085371869,
+          6.269558376088041
+        ]
+      },
+      {
+        "date": "2026-08-31",
+        "quantiles": [
+          -4.320807028673151,
+          -6.49431971604387,
+          -8.587536995200804,
+          -1.7316707392695343,
+          4.330607370649719
+        ]
+      },
+      {
+        "date": "2026-09-30",
+        "quantiles": [
+          -23.887563457095837,
+          -16.15404785319022,
+          -16.40479054926558,
+          -21.768925484284512,
+          -16.814523193722568
+        ]
+      },
+      {
+        "date": "2026-10-30",
+        "quantiles": [
+          -0.07371412814860269,
+          5.083776644641,
+          6.669553771912278,
+          12.811566014424514,
+          11.847483765393024
+        ]
+      }
+    ],
+    "q5_contributions": [
+      {
+        "code": "002242.SZ",
+        "gross_spread_pp": 13.704073172362715,
+        "months": 2
+      },
+      {
+        "code": "688146.SH",
+        "gross_spread_pp": 9.81628202350624,
+        "months": 3
+      },
+      {
+        "code": "600176.SH",
+        "gross_spread_pp": 5.379724143355987,
+        "months": 5
+      },
+      {
+        "code": "002384.SZ",
+        "gross_spread_pp": 4.2787061657172725,
+        "months": 3
+      },
+      {
+        "code": "688525.SH",
+        "gross_spread_pp": 4.124366048810003,
+        "months": 4
+      },
+      {
+        "code": "688012.SH",
+        "gross_spread_pp": 3.8111623045263743,
+        "months": 2
+      },
+      {
+        "code": "688072.SH",
+        "gross_spread_pp": 3.8110830747140145,
+        "months": 5
+      },
+      {
+        "code": "002281.SZ",
+        "gross_spread_pp": 3.5889738209296675,
+        "months": 2
+      },
+      {
+        "code": "300223.SZ",
+        "gross_spread_pp": 3.570962604381638,
+        "months": 1
+      },
+      {
+        "code": "600487.SH",
+        "gross_spread_pp": 2.3213635447566303,
+        "months": 6
+      },
+      {
+        "code": "688498.SH",
+        "gross_spread_pp": 2.242422551153076,
+        "months": 7
+      },
+      {
+        "code": "300308.SZ",
+        "gross_spread_pp": 1.9966540703277638,
+        "months": 2
+      },
+      {
+        "code": "600641.SH",
+        "gross_spread_pp": 1.8029520569656348,
+        "months": 3
+      },
+      {
+        "code": "300408.SZ",
+        "gross_spread_pp": 1.6241620474747087,
+        "months": 5
+      },
+      {
+        "code": "301308.SZ",
+        "gross_spread_pp": 1.5266125529714338,
+        "months": 1
+      },
+      {
+        "code": "603893.SH",
+        "gross_spread_pp": 1.4349700151604292,
+        "months": 4
+      },
+      {
+        "code": "001309.SZ",
+        "gross_spread_pp": 1.4114638377959856,
+        "months": 1
+      },
+      {
+        "code": "002371.SZ",
+        "gross_spread_pp": 1.014128208705853,
+        "months": 4
+      },
+      {
+        "code": "603259.SH",
+        "gross_spread_pp": 0.7830397154628965,
+        "months": 5
+      },
+      {
+        "code": "002463.SZ",
+        "gross_spread_pp": 0.7503230138924994,
+        "months": 2
+      },
+      {
+        "code": "603083.SH",
+        "gross_spread_pp": 0.6173251739437449,
+        "months": 1
+      },
+      {
+        "code": "002475.SZ",
+        "gross_spread_pp": 0.36409819200290383,
+        "months": 1
+      },
+      {
+        "code": "300857.SZ",
+        "gross_spread_pp": 0.005936606544083826,
+        "months": 1
+      },
+      {
+        "code": "300604.SZ",
+        "gross_spread_pp": -0.0853553998078671,
+        "months": 2
+      },
+      {
+        "code": "600036.SH",
+        "gross_spread_pp": -0.23569258451559694,
+        "months": 4
+      },
+      {
+        "code": "000034.SZ",
+        "gross_spread_pp": -0.2842057029438805,
+        "months": 1
+      },
+      {
+        "code": "601869.SH",
+        "gross_spread_pp": -0.2925889637107704,
+        "months": 1
+      },
+      {
+        "code": "600183.SH",
+        "gross_spread_pp": -0.3889387496055147,
+        "months": 1
+      },
+      {
+        "code": "688027.SH",
+        "gross_spread_pp": -0.6932858335069076,
+        "months": 2
+      },
+      {
+        "code": "603986.SH",
+        "gross_spread_pp": -0.7300337336851697,
+        "months": 1
+      },
+      {
+        "code": "688629.SH",
+        "gross_spread_pp": -0.9080481354352735,
+        "months": 1
+      },
+      {
+        "code": "688041.SH",
+        "gross_spread_pp": -0.9731923338524225,
+        "months": 1
+      },
+      {
+        "code": "300502.SZ",
+        "gross_spread_pp": -1.071115119765085,
+        "months": 2
+      },
+      {
+        "code": "600584.SH",
+        "gross_spread_pp": -1.1099236488208812,
+        "months": 2
+      },
+      {
+        "code": "002916.SZ",
+        "gross_spread_pp": -1.3125422162662974,
+        "months": 3
+      },
+      {
+        "code": "601398.SH",
+        "gross_spread_pp": -1.570345802519243,
+        "months": 5
+      },
+      {
+        "code": "300548.SZ",
+        "gross_spread_pp": -1.6111770432756092,
+        "months": 1
+      },
+      {
+        "code": "000725.SZ",
+        "gross_spread_pp": -1.7168492762402654,
+        "months": 2
+      },
+      {
+        "code": "300570.SZ",
+        "gross_spread_pp": -1.750850995340417,
+        "months": 3
+      },
+      {
+        "code": "688008.SH",
+        "gross_spread_pp": -1.9127749249598238,
+        "months": 1
+      },
+      {
+        "code": "300476.SZ",
+        "gross_spread_pp": -2.7492704965256833,
+        "months": 1
+      },
+      {
+        "code": "002436.SZ",
+        "gross_spread_pp": -3.453238422753758,
+        "months": 4
+      },
+      {
+        "code": "600519.SH",
+        "gross_spread_pp": -4.163577694731173,
+        "months": 4
+      },
+      {
+        "code": "300750.SZ",
+        "gross_spread_pp": -4.360926807550024,
+        "months": 3
+      },
+      {
+        "code": "601899.SH",
+        "gross_spread_pp": -4.5477147752195135,
+        "months": 5
+      }
+    ],
+    "quality": [
+      {
+        "date": "2026-01-30",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-02-27",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-03-31",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-04-30",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-05-29",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-06-30",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-07-31",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-08-31",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-09-30",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-10-30",
+        "candidates": 58,
+        "history": 0,
+        "forward": 0,
+        "components": 0,
+        "entry": 0,
+        "valid": 58
+      },
+      {
+        "date": "2026-11-30",
+        "candidates": 58,
+        "history": 0,
+        "forward": 58,
+        "components": 0,
+        "entry": 0,
+        "valid": 0
+      },
+      {
+        "date": "2026-12-04",
+        "candidates": 58,
+        "history": 0,
+        "forward": 58,
+        "components": 0,
+        "entry": 0,
+        "valid": 0
+      }
+    ]
   }
 }

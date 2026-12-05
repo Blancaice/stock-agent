@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from statistics import mean, pstdev
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 # DSH/Windows shells may export NO_PROXY with bracketed IPv6 entries such as
 # "[::1]", which current httpx rejects while parsing proxy mounts. The backtest
@@ -36,7 +36,8 @@ os.environ["no_proxy"] = "localhost,127.0.0.1"
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from fund_agent.data_sources.fuyao_source import FuyaoDataSource  # noqa: E402
+if TYPE_CHECKING:
+    from fund_agent.data_sources.fuyao_source import FuyaoDataSource
 
 CACHE_DIR = ROOT / "analysis" / ".cache"
 REPORT_PATH = ROOT / "docs" / "analysis" / "technical-score-backtest.md"
@@ -293,6 +294,8 @@ def build_universe(source: FuyaoDataSource, limit: int, start: str, end: str):
 
 
 def run(limit: int = 60, forward_days: int = 20, start_date: str = "2024-01-01") -> dict:
+    from fund_agent.data_sources.fuyao_source import FuyaoDataSource
+
     source = FuyaoDataSource()
     if not source.is_available():
         raise SystemExit("HITHINK_FINANCE_API_KEY / FUYAO_API_KEY 未配置")

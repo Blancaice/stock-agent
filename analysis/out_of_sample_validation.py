@@ -86,21 +86,31 @@ def month_end_dates(bars_by_code: dict[str, list]) -> list[int]:
     return sorted(by_month.values())
 
 
-def build_samples(bars_by_code: dict[str, list]) -> list[dict]:
+def build_samples(bars_by_code: dict[str, list], quality: dict | None = None) -> list[dict]:
     samples = []
     for rebalance_ms in month_end_dates(bars_by_code):
+        counts = dict.fromkeys(("history", "forward", "components", "entry", "valid"), 0)
+        if quality is not None:
+            quality[rebalance_ms] = counts
         for code, bars in bars_by_code.items():
             dates = [bar.date_ms for bar in bars]
             index = bisect.bisect_right(dates, rebalance_ms) - 1
-            if index < 130 or index + FORWARD_DAYS >= len(bars):
+            if index < 130:
+                counts["history"] += 1
+                continue
+            if index + FORWARD_DAYS >= len(bars):
+                counts["forward"] += 1
                 continue
             components = technical_components([bar.close for bar in bars[: index + 1]])
             if components is None:
+                counts["components"] += 1
                 continue
             entry = bars[index + 1].close
             exit_price = bars[index + FORWARD_DAYS].close
             if not entry:
+                counts["entry"] += 1
                 continue
+            counts["valid"] += 1
             samples.append(
                 {
                     "rebalance_ms": rebalance_ms,
@@ -216,6 +226,55 @@ def evaluate(samples: list[dict], weights: tuple[float, float, float]) -> dict:
     }
 
 
+def test_diagnostics(samples: list[dict], weights: tuple, quality: dict) -> dict:
+    by_date = defaultdict(list)
+    for sample in samples:
+        by_date[sample["rebalance_ms"]].append(sample)
+
+    leave_one_out = []
+    contributions = defaultdict(float)
+    appearances = defaultdict(int)
+    monthly = []
+    for timestamp, rows in sorted(by_date.items()):
+        if len(rows) < 20:
+            continue
+        day = datetime.fromtimestamp(timestamp / 1000).date().isoformat()
+        reduced = evaluate([row for row in samples if row["rebalance_ms"] != timestamp], weights)
+        leave_one_out.append({
+            "omitted": day,
+            "ic": reduced["average_ic"],
+            "spread": round(reduced["top_cumulative_pct"] - reduced["benchmark_cumulative_pct"], 2),
+        })
+
+        # Match the original quantile slicing and stable treatment of score ties.
+        ranked = sorted(rows, key=lambda row: weighted_score(row, weights))
+        q5 = ranked[len(ranked) * 4 // 5:]
+        benchmark = mean(row["forward_return_pct"] for row in rows)
+        for row in q5:
+            contributions[row["code"]] += (row["forward_return_pct"] - benchmark) / len(q5)
+            appearances[row["code"]] += 1
+        monthly.append({
+            "date": day,
+            "quantiles": quantile_returns([
+                (weighted_score(row, weights), row["forward_return_pct"]) for row in rows
+            ]),
+        })
+
+    return {
+        "leave_one_out": leave_one_out,
+        "monthly_quantiles": monthly,
+        "q5_contributions": [
+            {"code": code, "gross_spread_pp": contribution, "months": appearances[code]}
+            for code, contribution in sorted(contributions.items(), key=lambda item: -item[1])
+        ],
+        "quality": [
+            {"date": day.isoformat(), "candidates": sum(counts.values()), **counts}
+            for timestamp, counts in sorted(quality.items())
+            if (day := datetime.fromtimestamp(timestamp / 1000).date()) > VALID_END
+        ],
+    }
+
+
 def bootstrap_ic(periods: list[dict], iterations: int = 2000) -> dict:
     values = [row["ic"] for row in periods if row["ic"] is not None]
     if len(values) < 3:
@@ -252,7 +311,8 @@ def main() -> None:
     bars = load_cached_bars()
     if len(bars) < 20:
         raise SystemExit("analysis/.cache 中没有足够历史数据，请先运行 technical_score_backtest.py")
-    samples = build_samples(bars)
+    quality = {}
+    samples = build_samples(bars, quality)
     folds = split_samples(samples)
     if not all(folds.values()):
         raise SystemExit(f"切分后有空集合: {[(key, len(value)) for key, value in folds.items()]}")
@@ -291,6 +351,7 @@ def main() -> None:
             ],
         },
         "test_bootstrap_ic": test_bootstrap,
+        "test_diagnostics": test_diagnostics(folds["test"], selected, quality),
     }
     RESULT_PATH.parent.mkdir(parents=True, exist_ok=True)
     RESULT_PATH.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -396,6 +457,74 @@ def write_report(result: dict) -> None:
     for row in test["periods"]:
         ic_text = "—" if row["ic"] is None else f"{row['ic']:.3f}"
         lines.append(f"| {row['date']} | {row['n']} | {ic_text} | {row['q1']}% | {row['q5']}% | {row['benchmark']}% |")
+    diagnostic = result["test_diagnostics"]
+    lines += [
+        "",
+        "### 已查看测试集的敏感性诊断",
+        "",
+        "每次剔除一个月，保留原权重并重新计算剩余月份的复利与换手费。"
+        "跨过被剔除月份时直接比较前后两期持仓，仅用于敏感性诊断。",
+        "",
+        "| 剔除月份 | 剩余平均 Rank IC | Q5 扣费累计收益差（百分点） |",
+        "| --- | ---: | ---: |",
+    ]
+    for row in diagnostic["leave_one_out"]:
+        lines.append(f"| {row['omitted']} | {row['ic']} | {row['spread']:+.2f} |")
+    lines += [
+        "",
+        "逐月分组收益为扣费前口径，用于检查排序梯度。",
+        "",
+        "| 日期 | Q1 | Q2 | Q3 | Q4 | Q5 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in diagnostic["monthly_quantiles"]:
+        values = " | ".join(f"{value:+.2f}%" for value in row["quantiles"])
+        lines.append(f"| {row['date']} | {values} |")
+    lines += [
+        "",
+        "个股贡献按等权计算。每次入选时，以该股收益减当月基准收益，再除以 Q5 人数。"
+        "以下对各月算术加总，贡献值与扣费复利收益差口径不同。全部个股见结果 JSON。"
+        "现有缓存没有历史行业分类，因此这里只拆解个股。",
+        "",
+        "| 股票 | 入选月数 | 算术贡献（百分点） |",
+        "| --- | ---: | ---: |",
+    ]
+    contributions = diagnostic["q5_contributions"]
+    for row in dict((row["code"], row) for row in contributions[:5] + contributions[-5:]).values():
+        lines.append(f"| {row['code']} | {row['months']} | {row['gross_spread_pp']:+.2f} |")
+    lines += [
+        "",
+        "### 测试期数据质量",
+        "",
+        f"数据来源为 Fuyao / HiThink 前复权日线本地缓存，计算时间为 {result['generated_at']}（运行环境本地时间）。"
+        "候选数为通过至少 180 条日线预筛的固定样本。各排除原因按首次触发计数，"
+        "有效样本至少为 20 才纳入当期评价。",
+        "",
+        "| 日期 | 候选数 | 有效数 | 历史不足 | 未来窗口不足 | 技术分项不可计算 | 入场价不可用 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in diagnostic["quality"]:
+        values = " | ".join(str(row[key]) for key in (
+            "date", "candidates", "valid", "history", "forward", "components", "entry"
+        ))
+        lines.append(f"| {values} |")
+    omissions = diagnostic["leave_one_out"]
+    remaining_ics = [row["ic"] for row in omissions if row["ic"] is not None]
+    spreads = [row["spread"] for row in omissions]
+    monthly_quantiles = diagnostic["monthly_quantiles"]
+    monotonic_months = sum(
+        row["quantiles"] == sorted(row["quantiles"]) for row in monthly_quantiles
+    )
+    if remaining_ics and spreads:
+        lines += [
+            "",
+            f"剔除单月后，平均 Rank IC 范围为 {min(remaining_ics):+.4f} 至 "
+            f"{max(remaining_ics):+.4f}，扣费累计收益差范围为 "
+            f"{min(spreads):+.2f} 至 {max(spreads):+.2f} 个百分点。",
+            f"Q1 至 Q5 收益依次不降的月份有 {monotonic_months}/{len(monthly_quantiles)} 个。",
+            "换手沿用原脚本的近似口径。58 只样本下，Q5 收益组包含 12 只，"
+            "换手计算取最高分的 11 只，因此扣费仅作近似参考。",
+        ]
     ic = test["average_ic"]
     if ic is None:
         verdict = "样本不足，无法判断。"
