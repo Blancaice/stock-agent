@@ -1,5 +1,7 @@
 """LangChain tools exposed to the A-share research agent."""
 
+from .announcement_tools import get_announcement_text, get_company_announcements
+from .news_tools import get_stock_news
 from .fuyao_tools import (
     get_a_share_financial_indicators,
     get_a_share_financials,
@@ -22,6 +24,9 @@ from .fuyao_tools import (
 
 ALL_TOOLS = [
     search_a_share_ticker,
+    get_stock_news,
+    get_company_announcements,
+    get_announcement_text,
     get_a_share_snapshot,
     get_a_share_history,
     get_a_share_financials,

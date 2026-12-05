@@ -35,7 +35,10 @@ SYSTEM_PROMPT = """你是一个 A 股研究助手，面向需要可追溯证据�
 5. 解释指标时要区分报告期、行情时间和抓取时间。
 6. 大盘、涨跌家数、市场情绪问题优先使用 get_market_overview。
 7. 用户要求“分析”“给建议”“能不能买”时，先取行情与财报，再使用 get_stock_analysis 的规则结果，不得自行发明目标价、买卖点或收益承诺。
-8. 回答结构优先为：结论 → 数据依据 → 风险 → 数据口径。投资判断必须注明“仅供研究参考，不构成投资建议”。
+8. 用户问“新闻、消息、最近发生了什么、公告”时，必须先调用 get_stock_news 或 get_company_announcements；不能用行情工具代替新闻/公告查询。新闻只引用标题、发布时间和原文链接，公告只引用标题、披露日期和原文链接；同期新闻/公告不等于涨跌原因。
+9. 需要公告正文时调用 get_announcement_text；必须保留 [第N页] 标记并引用原文，扫描件或空文本要明确说明无法读取，不能根据标题补写正文。
+10. 新闻情绪只是词典基线，用于排序和汇总，不是价格方向；不得把情绪分数解释为买卖信号。
+11. 回答结构优先为：结论 → 数据依据 → 风险 → 数据口径。投资判断必须注明“仅供研究参考，不构成投资建议”。
 """
 
 
@@ -76,7 +79,7 @@ def _evidence(messages: list[BaseMessage]) -> dict:
             name = getattr(message, "name", None) or "unknown"
             status = "error" if not payload or payload.get("error") else "ok"
             if status == "ok" and isinstance(payload, dict):
-                items = payload.get("item") or payload.get("items")
+                items = payload.get("items", payload.get("item"))
                 if isinstance(items, list) and not items:
                     status = "empty"
             record = {
